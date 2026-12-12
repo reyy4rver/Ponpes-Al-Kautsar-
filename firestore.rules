@@ -1,0 +1,55 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    function isAdmin() {
+      return request.auth != null && request.auth.token.admin == true;
+    }
+
+    // Artikel hanya dapat dibaca publik ketika published == true.
+    // Query publik di website memfilter published == true.
+    match /articles/{articleId} {
+      allow get, list: if isAdmin() || resource.data.published == true;
+      allow create, update, delete: if isAdmin();
+    }
+
+    // Form pendaftaran terbuka untuk membuat dokumen, tetapi isinya hanya
+    // dapat dibaca/diubah/dihapus oleh akun admin dengan custom claim.
+    match /registrations/{registrationId} {
+      allow create: if
+        request.resource.data.keys().hasOnly([
+          'nama', 'tempatLahir', 'tanggalLahir', 'jenisKelamin',
+          'alamat', 'wali', 'whatsapp', 'program', 'createdAt'
+        ]) &&
+        request.resource.data.keys().hasAll([
+          'nama', 'tempatLahir', 'tanggalLahir', 'jenisKelamin',
+          'alamat', 'wali', 'whatsapp', 'program', 'createdAt'
+        ]) &&
+        request.resource.data.nama is string &&
+        request.resource.data.nama.size() >= 2 &&
+        request.resource.data.nama.size() <= 100 &&
+        request.resource.data.tempatLahir is string &&
+        request.resource.data.tempatLahir.size() >= 2 &&
+        request.resource.data.tempatLahir.size() <= 70 &&
+        request.resource.data.tanggalLahir is string &&
+        request.resource.data.tanggalLahir.matches('^[0-9]{4}-[0-9]{2}-[0-9]{2}$') &&
+        request.resource.data.jenisKelamin in ['Laki-laki', 'Perempuan'] &&
+        request.resource.data.alamat is string &&
+        request.resource.data.alamat.size() >= 5 &&
+        request.resource.data.alamat.size() <= 500 &&
+        request.resource.data.wali is string &&
+        request.resource.data.wali.size() >= 2 &&
+        request.resource.data.wali.size() <= 100 &&
+        request.resource.data.whatsapp is string &&
+        request.resource.data.whatsapp.matches('^\\+?[0-9]{10,16}$') &&
+        request.resource.data.program is string &&
+        request.resource.data.program.size() >= 2 &&
+        request.resource.data.program.size() <= 80 &&
+        request.resource.data.createdAt is timestamp;
+
+      allow get, list, update, delete: if isAdmin();
+    }
+
+    // Semua koleksi lain tertutup secara default.
+  }
+}
